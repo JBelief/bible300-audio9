@@ -1,0 +1,81 @@
+name: audio
+# make.txt 를 고쳐 올리면 그 날들의 듣기 파일을 만들어 이 저장소에 넣습니다
+on:
+  push:
+    branches: [main]
+    paths: [make.txt]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: audio
+env:
+  REV: 724fb5abbf5502583fb520898d45929e62f02c0b
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      todo: ${{ steps.t.outputs.todo }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: tool}
+      - id: t
+        run: python3 tool/todo.py | tee -a "$GITHUB_OUTPUT"
+  day:
+    needs: plan
+    if: needs.plan.outputs.todo != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.todo) }}
+    env:
+      MODEL: ${{ github.workspace }}/model
+      DATA: ${{ github.workspace }}/app/data
+      SUPERTONIC_INTRA_OP_THREADS: 1
+      SUPERTONIC_INTER_OP_THREADS: 1
+      DAY: ${{ matrix.day }}
+      LANGS: ${{ matrix.langs }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: tool, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {repository: "${{ github.repository_owner }}/bible300", path: app, sparse-checkout: data, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q supertonic==1.3.1 onnxruntime==1.32.0 numpy==2.6.0 num2words==0.5.14 huggingface_hub
+      - uses: actions/cache@v4
+        with: {path: model, key: "supertonic-3-${{ env.REV }}"}
+      - run: test -d model/onnx || python -c "import os;from huggingface_hub import snapshot_download as s;s('Supertone/supertonic-3',revision=os.environ['REV'],local_dir='model')"
+      - name: 만들기
+        run: |
+          for i in 0 1 2 3; do HF_HUB_OFFLINE=1 taskset -c $((i % $(nproc))) python tool/make.py "$DAY" "$LANGS" & P="$P $!"; done
+          for p in $P; do wait $p; done
+      - run: python tool/chk.py
+      - uses: actions/upload-artifact@v4
+        with: {name: "day-${{ matrix.day }}", path: out, retention-days: 3, if-no-files-found: error}
+  save:
+    needs: [plan, day]
+    if: ${{ !cancelled() && needs.plan.outputs.todo != '[]' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: day-*, path: ., merge-multiple: true}
+      - run: |
+          find . -name '*.lock' -delete
+          python3 tool/have.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A ko nl en be nw have.json
+          git diff --cached --quiet && exit 0
+          git commit -qm "Add listening audio"
+          git push -q
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        env: {GH_TOKEN: "${{ github.token }}"}
