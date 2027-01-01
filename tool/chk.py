@@ -11,7 +11,7 @@ for f in sorted(glob.glob('out/*/*/*.json')):
     k+=len(B)
   e=T[1:]+[T[0]]
   for j,t in enumerate(vs):
-    if t:X.setdefault((l,v),[]).append(((e[j+1]-e[j]-.7)/len(re.sub(r'\s','',t)),b,c+1,j+1,t))
+    if re.search(r'\w',t or ''):X.setdefault((l,v),[]).append(((e[j+1]-e[j]-.7)/len(re.sub(r'\s','',t)),b,c+1,j+1,t))
 for k,L in X.items():
   a=np.array([x[0] for x in L]);m=np.median(a);bad=[(round(x[0]/m,2),x[1:4],x[4][:40]) for x in L if not .65<x[0]/m<1.5];print(k,len(L),'절, 글자당',round(m,3),'초, 벗어남',len(bad),bad[:8])
   if any(not .35<x[0]/m<3 for x in L):sys.exit('길이가 크게 이상한 절이 있어 올리지 않습니다')

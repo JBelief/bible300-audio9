@@ -24,8 +24,9 @@ def clean(v,l):
   if l=='be':v=re.sub(r"\b[A-Z]{2,}\b",lambda m:m[0].capitalize(),v)
   l={'be':'en','nw':'nl'}.get(l,l)
   v=v.replace('HEERE','Heere').replace('HEER','Heer') if l=='nl' else v.replace('LORD','Lord').replace('GOD','God') if l=='en' else v
-  v=re.sub(r'[\[\]「」()*+]',' ',v).replace('―',', ').replace('—',', ').replace('…','. ')
+  v=re.sub(r'[\[\]「」()*+\u0590-\u05ff]',' ',v).replace('―',', ').replace('—',', ').replace('…','. ')
   v=re.sub(r'\s+([,.;:!?])',r'\1',re.sub(r'\s+',' ',v)).strip()
+  if not re.search(r'\w',v):return '' # 원문에 비어 있는 절
   if l=='ko' and v and v[-1] not in '.?!':v+='.'
   return v
 def say(v,l,vo):
